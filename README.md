@@ -1,0 +1,53 @@
+# Claude Push to Talk
+
+A Windows hotkey for talking to the Claude desktop app from a game or any other program. Hold F8, speak, and let go. The script sends the message to the open Claude chat and returns to the previous window.
+
+This is an unofficial script and is not made by Anthropic.
+
+## Requirements
+
+- Windows 10 or 11
+- Claude desktop app, with microphone access allowed
+- [AutoHotkey v2](https://www.autohotkey.com)
+
+## Setup
+
+1. Open Claude, click into the message box and press Ctrl + D. Dictation should start. Press Ctrl + D again to stop it. If this does not work, the script will not work either.
+2. Install AutoHotkey v2.
+3. Download this repository and unpack it.
+4. Double click `ClaudePushToTalk.ahk`. A green H icon appears in the taskbar.
+5. Open an existing Claude chat, point the mouse at the message box and press Ctrl + Alt + F8. This saves its position.
+
+## Use
+
+1. Leave the chat you want to use open in Claude.
+2. Hold F8 and speak.
+3. Let go. The message is sent and the previous window comes back.
+
+A quick tap on F8 sends nothing.
+
+## Minecraft
+
+- Press F3 + P once to turn off pausing when the game loses focus.
+- Play in a window or borderless. Fullscreen may minimize the game.
+- The character stands still while F8 is held.
+- While the script runs, Minecraft does not receive F8.
+
+## Settings
+
+Edit `settings.ini`, then right click the green H icon and choose Reload Script.
+
+| Setting | Meaning |
+| --- | --- |
+| TalkKey | Key to hold. Use `XButton1` or `XButton2` for side mouse buttons |
+| SetupKey | Key that saves the message box position |
+| DictationShortcut | Claude's dictation shortcut |
+| TranscribeDelay | Wait before sending, in milliseconds |
+| AutoSend | 1 sends the message, 0 only fills in the text |
+| MaxSeconds | Longest recording, in seconds |
+
+## Troubleshooting
+
+- **The end of the message is missing:** raise TranscribeDelay to 2500.
+- **The text does not land in the message box:** save the position again with Ctrl + Alt + F8.
+- **Nothing happens in a game:** if the game runs as administrator, run the script as administrator too.
