@@ -1,6 +1,6 @@
 # Claude Push to Talk
 
-A Windows hotkey for talking to the Claude desktop app from a game or any other program. Hold the key left of 1 (below Esc), speak, and let go. The script sends the message to the open Claude chat and returns to the previous window.
+A Windows hotkey for talking to the Claude desktop app from a game or any other program. Hold Ctrl + D, speak, and let go. The script sends the message to the open Claude chat and returns to the previous window.
 
 This is an unofficial script and is not made by Anthropic.
 
@@ -22,7 +22,7 @@ The script finds the message box by itself. If it cannot, point the mouse at the
 ## Use
 
 1. Leave the chat you want to use open in Claude.
-2. Hold the key left of 1 and speak.
+2. Hold Ctrl + D and speak.
 3. Let go. The message is sent and the previous window comes back.
 
 A quick tap sends nothing.
@@ -38,7 +38,7 @@ Some anti cheat systems react to AutoHotkey. Before starting such a game, right 
 - Press F3 + P once to turn off pausing when the game loses focus.
 - Play in a window or borderless. Fullscreen may minimize the game.
 - The character stands still while the key is held.
-- While the script runs, other programs do not receive this key.
+- While the script runs, other programs do not receive Ctrl + D. If Ctrl is the sprint key, sprinting to the right starts the script, so move sprint to another key.
 
 ## Settings
 
@@ -46,7 +46,7 @@ Edit `settings.ini`, then right click the green H icon and choose Reload Script.
 
 | Setting | Meaning |
 | --- | --- |
-| TalkKey | Key to hold. `SC029` is the key left of 1. Use `XButton1` or `XButton2` for side mouse buttons |
+| TalkKey | Key to hold. `^d` is Ctrl + D, `SC029` is the key left of 1. Use `XButton1` or `XButton2` for side mouse buttons |
 | SetupKey | Key that saves the message box position |
 | DictationShortcut | Claude's dictation shortcut |
 | TranscribeDelay | Wait before sending, in milliseconds |

@@ -16,12 +16,15 @@ ReadSetting(name, fallback) {
     return IniRead(SettingsFile, "Settings", name, fallback)
 }
 
-TalkKey := ReadSetting("TalkKey", "SC029")
+TalkKey := ReadSetting("TalkKey", "^d")
 SetupKey := ReadSetting("SetupKey", "^!F8")
 DictationShortcut := ReadSetting("DictationShortcut", "^d")
 TranscribeDelay := Integer(ReadSetting("TranscribeDelay", "1500"))
 AutoSend := Integer(ReadSetting("AutoSend", "1"))
 MaxSeconds := Integer(ReadSetting("MaxSeconds", "60"))
+
+; The key without modifiers such as Ctrl. The script waits until it is released.
+HoldKey := RegExReplace(TalkKey, "^[\^!+#<>*~$]+(?=.)")
 
 Busy := false
 Automation := ""
@@ -29,8 +32,9 @@ BoxElement := ""
 BoxWindow := 0
 
 try {
-    ; The star makes the key work while Shift or Ctrl is held, such as when sneaking.
-    Hotkey "*" TalkKey, Talk
+    ; "*" makes a single key work while Shift or Ctrl is held, such as when sneaking.
+    ; "$" stops a combination from reacting to keys that this script sends itself.
+    Hotkey (HoldKey = TalkKey ? "*" : "$") TalkKey, Talk
     Hotkey SetupKey, SavePosition
 } catch as err {
     MsgBox "A key in settings.ini is not valid.`n`n" err.Message, "Claude push to talk", "Iconx"
@@ -82,7 +86,7 @@ Talk(*) {
 
         started := A_TickCount
         Send DictationShortcut
-        KeyWait TalkKey, "T" MaxSeconds
+        KeyWait HoldKey, "T" MaxSeconds
         heldFor := A_TickCount - started
 
         ; Never type into another window if the focus moved in the meantime.
@@ -252,7 +256,7 @@ FocusElement(element) {
     }
     ; Clicking also works when the element does not accept the focus directly.
     if box := GetBox(element, WinExist("A")) {
-        Click box.x + box.w // 2, box.y + box.h // 2
+        Send "{Click " (box.x + box.w // 2) " " (box.y + box.h // 2) "}"
         return true
     }
     return false
@@ -268,7 +272,7 @@ ClickSavedPosition(id) {
     WinGetClientPos &x, &y, &w, &h, id
     if (left >= w || bottom >= h)
         return false
-    Click x + left, y + h - bottom
+    Send "{Click " (x + left) " " (y + h - bottom) "}"
     return true
 }
 
