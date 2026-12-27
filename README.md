@@ -16,7 +16,8 @@ This is an unofficial script and is not made by Anthropic.
 2. Download this repository and unpack it to a folder where it can stay.
 3. Double click `Install.cmd`. It installs AutoHotkey v2 if needed, starts the script and adds it to Windows startup.
 4. Check that a green H icon appears in the taskbar.
-5. Open an existing Claude chat, point the mouse at the message box and press Ctrl + Alt + F8. This saves its position.
+
+The script finds the message box by itself. If it cannot, point the mouse at the box and press Ctrl + Alt + F8 to save its position as a backup.
 
 ## Use
 

@@ -24,6 +24,9 @@ AutoSend := Integer(ReadSetting("AutoSend", "1"))
 MaxSeconds := Integer(ReadSetting("MaxSeconds", "60"))
 
 Busy := false
+Automation := ""
+BoxElement := ""
+BoxWindow := 0
 
 try {
     ; The star makes the key work while Shift or Ctrl is held, such as when sneaking.
@@ -35,6 +38,9 @@ try {
 }
 
 A_IconTip := "Claude push to talk (" TalkKey ")"
+
+; Look for the message box once in advance, so the first use is faster.
+SetTimer WarmUp, -1000
 
 Talk(*) {
     global Busy
@@ -52,6 +58,9 @@ Talk(*) {
             return
         }
 
+        ; Search before switching windows, so the game keeps the focus meanwhile.
+        box := FindMessageBox(claude)
+
         ; Stop movement keys such as W from being typed into the chat.
         ; "I" lets the keys sent by this script through.
         blocker := InputHook("L0 I")
@@ -63,7 +72,12 @@ Talk(*) {
             return
         }
         Sleep 100
-        ClickMessageBox(claude)
+        if !box
+            box := FindMessageBox(claude)
+        if !(box && FocusElement(box)) && !ClickSavedPosition(claude) {
+            Notify("Message box not found. Point the mouse at it and press Ctrl + Alt + F8.")
+            return
+        }
         Sleep 100
 
         started := A_TickCount
@@ -122,19 +136,140 @@ FindClaude() {
     return best ? best : minimized
 }
 
-; The position is saved from the left and bottom edge of the window,
-; because the message box stays at the bottom when the window is resized.
-ClickMessageBox(id) {
+WarmUp() {
+    if Busy
+        return
+    try {
+        if claude := FindClaude()
+            FindMessageBox(claude)
+    }
+}
+
+; Finds the message box through Windows UI Automation, the interface that
+; screen readers use. Returns the element, or an empty string.
+FindMessageBox(id) {
+    global BoxElement, BoxWindow
+    if (BoxElement && BoxWindow = id && GetBox(BoxElement, id))
+        return BoxElement
+    BoxElement := ""
+    BoxWindow := id
+    ; Claude may only build this information after the first request.
+    Loop 3 {
+        try BoxElement := SearchMessageBox(id)
+        if BoxElement
+            return BoxElement
+        Sleep 250
+    }
+    return ""
+}
+
+SearchMessageBox(id) {
+    global Automation
+    if !Automation
+        Automation := ComObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
+
+    ; ElementFromHandle
+    ComCall(6, Automation, "ptr", id, "ptr*", &ptr := 0)
+    if !ptr
+        return ""
+    root := ComValue(13, ptr)
+
+    ; CreatePropertyCondition: ControlType (30003) is Edit (50004)
+    value := Buffer(24, 0)
+    NumPut("ushort", 3, value, 0)
+    NumPut("int", 50004, value, 8)
+    ComCall(23, Automation, "int", 30003, "ptr", value, "ptr*", &ptr := 0)
+    condition := ComValue(13, ptr)
+
+    ; FindAll in all descendants
+    ComCall(6, root, "int", 4, "ptr", condition, "ptr*", &ptr := 0)
+    if !ptr
+        return ""
+    list := ComValue(13, ptr)
+    ComCall(3, list, "int*", &count := 0)
+
+    ; The message box is the lowest wide text field. A field whose name
+    ; mentions Claude, a prompt or a reply wins over others.
+    best := ""
+    bestScore := -1000000
+    Loop count {
+        try {
+            ComCall(4, list, "int", A_Index - 1, "ptr*", &ptr := 0)
+            element := ComValue(13, ptr)
+            box := GetBox(element, id)
+            if (!box || box.w < 200)
+                continue
+            score := box.y + box.h
+            if RegExMatch(ElementName(element), "i)claude|prompt|reply|message|nachricht|antwort")
+                score += 100000
+            if (score > bestScore) {
+                best := element
+                bestScore := score
+            }
+        }
+    }
+    return best
+}
+
+; Screen rectangle of an element, or an empty string if it is not usable.
+GetBox(element, id) {
+    try {
+        ComCall(28, element, "int*", &enabled := 0)
+        rect := Buffer(16, 0)
+        ComCall(43, element, "ptr", rect)
+        left := NumGet(rect, 0, "int")
+        top := NumGet(rect, 4, "int")
+        width := NumGet(rect, 8, "int") - left
+        height := NumGet(rect, 12, "int") - top
+        WinGetClientPos &x, &y, &w, &h, id
+        centerX := left + width // 2
+        centerY := top + height // 2
+        if (!enabled || width <= 0 || height <= 0)
+            return ""
+        if (centerX < x || centerX > x + w || centerY < y || centerY > y + h)
+            return ""
+        return { x: left, y: top, w: width, h: height }
+    }
+    return ""
+}
+
+ElementName(element) {
+    ComCall(23, element, "ptr*", &text := 0)
+    if !text
+        return ""
+    name := StrGet(text, "UTF-16")
+    DllCall("oleaut32\SysFreeString", "ptr", text)
+    return name
+}
+
+FocusElement(element) {
+    try {
+        ComCall(3, element)
+        Sleep 50
+        ComCall(26, element, "int*", &focused := 0)
+        if focused
+            return true
+    }
+    ; Clicking also works when the element does not accept the focus directly.
+    if box := GetBox(element, WinExist("A")) {
+        Click box.x + box.w // 2, box.y + box.h // 2
+        return true
+    }
+    return false
+}
+
+; Backup: the position saved with the setup key. It is measured from the left
+; and bottom edge, because the box stays at the bottom when the window resizes.
+ClickSavedPosition(id) {
     left := ReadSetting("BoxFromLeft", "")
     bottom := ReadSetting("BoxFromBottom", "")
     if (left = "" || bottom = "")
-        return
+        return false
     WinGetClientPos &x, &y, &w, &h, id
-    if (left >= w || bottom >= h) {
-        Notify("Claude's window got smaller. Save the message box position again.")
-        return
-    }
+    if (left >= w || bottom >= h)
+        return false
     Click x + left, y + h - bottom
+    return true
 }
 
 SavePosition(*) {
