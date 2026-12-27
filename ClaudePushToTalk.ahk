@@ -3,7 +3,7 @@
 
 ; Claude push to talk
 ; Press the talk key, speak, press it again. The message goes to the chat that is open
-; in the Claude desktop app, then the previous window gets the focus back.
+; in the Claude desktop app, while the current window keeps the focus.
 
 ; Use real pixels on every monitor, so clicks land correctly with mixed scaling.
 DllCall("SetThreadDpiAwarenessContext", "ptr", -3, "ptr")
@@ -21,6 +21,8 @@ SetupKey := ReadSetting("SetupKey", "^!F8")
 DictationShortcut := ReadSetting("DictationShortcut", "^d")
 TranscribeDelay := Integer(ReadSetting("TranscribeDelay", "2000"))
 AutoSend := Integer(ReadSetting("AutoSend", "1"))
+SettleTime := Integer(ReadSetting("SettleTime", "500"))
+Debug := Integer(ReadSetting("Debug", "0"))
 MaxSeconds := Integer(ReadSetting("MaxSeconds", "120"))
 
 ; The key without modifiers such as Ctrl. The script waits until it is released.
@@ -33,6 +35,14 @@ ClaudeWindow := 0
 Automation := ""
 BoxElement := ""
 BoxWindow := 0
+LastBox := ""
+InBackground := false
+
+; Names of Claude's buttons, in English and German.
+StartNames := "i)^(dictate|start dictation|diktieren|diktat starten)"
+StopOnlyNames := "i)^(stop|end|finish).*(dictat|record|listen)|^(diktat|aufnahme).*(stop|beend)"
+StopNames := StopOnlyNames "|^(dictate|diktieren)"
+SendNames := "i)^(send|queue|senden|nachricht senden)"
 
 try {
     ; "*" makes a single key work while Shift or Ctrl is held, such as when sneaking.
@@ -51,6 +61,9 @@ A_IconTip := "Claude push to talk (" TalkKey ")"
 SetTimer WarmUp, -1000
 
 ; First press starts dictation, second press stops it and sends the message.
+; Both work through Claude's own buttons in the background, so the current
+; window keeps the focus. If the buttons are not found, the script switches to
+; Claude for a moment and uses its keyboard shortcut.
 Talk(*) {
     if Recording
         FinishTalking(true)
@@ -59,53 +72,27 @@ Talk(*) {
 }
 
 StartTalking() {
-    global Busy, Recording, PreviousWindow, ClaudeWindow
+    global Busy, Recording, InBackground, ClaudeWindow
     Busy := true
-    blocker := ""
-    PreviousWindow := WinExist("A")
-    MouseGetPos &oldX, &oldY
-
     try {
         ClaudeWindow := FindClaude()
         if !ClaudeWindow {
             Notify("Claude is not open.")
             return
         }
-
-        ; Search before switching windows, so the game keeps the focus meanwhile.
-        box := FindMessageBox(ClaudeWindow)
-
-        ; Stop movement keys such as W from being typed into the chat while the
-        ; windows switch. "I" lets the keys sent by this script through.
-        blocker := InputHook("L0 I")
-        blocker.Start()
-
-        if !ActivateClaude() {
-            Notify("Could not switch to Claude.")
+        InBackground := PressButton(StartNames)
+        if (!InBackground && !StartInForeground())
             return
-        }
-        if !box
-            box := FindMessageBox(ClaudeWindow)
-        if !(box && FocusElement(box)) && !ClickSavedPosition(ClaudeWindow) {
-            Notify("Message box not found. Point the mouse at it and press Ctrl + Alt + F8.")
-            return
-        }
-        MouseMove oldX, oldY, 0
-        Sleep 100
-
-        Send DictationShortcut
         ; Holding the key repeats it, so wait until it is released.
         KeyWait HoldKey
         Recording := true
         SetTimer StopForgottenRecording, -MaxSeconds * 1000
+        LogButtons("recording")
     } catch as err {
         Notify("Error: " err.Message)
+        WriteLog("start error: " err.Message " line " err.Line)
     } finally {
-        if blocker
-            blocker.Stop()
         Busy := false
-        if !Recording
-            RestorePreviousWindow()
     }
 }
 
@@ -115,7 +102,97 @@ FinishTalking(sendMessage) {
         return
     Busy := true
     SetTimer StopForgottenRecording, 0
+    try {
+        LogButtons("before stop")
+        if (InBackground && PressButton(StopNames)) {
+            KeyWait HoldKey
+            if sendMessage && AutoSend
+                SendInBackground()
+        } else {
+            FinishInForeground(sendMessage && AutoSend)
+        }
+    } catch as err {
+        Notify("Error: " err.Message)
+        WriteLog("finish error: " err.Message " line " err.Line)
+    } finally {
+        Recording := false
+        Busy := false
+    }
+}
 
+; Waits until the dictated text is complete, then presses the send button.
+; The text is complete when it has not changed for SettleTime milliseconds.
+SendInBackground() {
+    started := A_TickCount
+    lastText := ""
+    lastChange := A_TickCount
+    Loop {
+        Sleep 50
+        text := MessageText()
+        if (text !== lastText) {
+            lastText := text
+            lastChange := A_TickCount
+        }
+        waited := A_TickCount - started
+        settled := A_TickCount - lastChange >= SettleTime
+        if (settled && Trim(text, " `t`r`n") != "" && !FindButton(StopOnlyNames)) {
+            LogButtons("before send, " waited " ms")
+            if PressButton(SendNames)
+                return
+        }
+        if (waited > 10000) {
+            LogButtons("send timeout, text length " StrLen(text))
+            Notify("The message was not sent. Check the message box in Claude.")
+            return
+        }
+    }
+}
+
+; Stops a recording that was never ended. The text stays in the message box.
+StopForgottenRecording() {
+    if !Recording
+        return
+    FinishTalking(false)
+    Notify("Recording stopped after " MaxSeconds " seconds. The text was not sent.")
+}
+
+; ---------- Backup that switches to Claude ----------
+
+StartInForeground() {
+    global PreviousWindow
+    PreviousWindow := WinExist("A")
+    MouseGetPos &oldX, &oldY
+    ; Stop movement keys such as W from being typed into the chat while the
+    ; windows switch. "I" lets the keys sent by this script through.
+    blocker := InputHook("L0 I")
+    blocker.Start()
+    started := false
+    try {
+        if !ActivateClaude() {
+            Notify("Could not switch to Claude.")
+            return false
+        }
+        box := FindMessageBox(ClaudeWindow)
+        if !(box && FocusElement(box)) && !ClickSavedPosition(ClaudeWindow) {
+            Notify("Message box not found. Point the mouse at it and press Ctrl + Alt + F8.")
+            return false
+        }
+        MouseMove oldX, oldY, 0
+        Sleep 100
+        Send DictationShortcut
+        started := true
+    } finally {
+        blocker.Stop()
+        if !started
+            RestorePreviousWindow()
+    }
+    return started
+}
+
+FinishInForeground(sendMessage) {
+    global PreviousWindow
+    if InBackground
+        PreviousWindow := WinExist("A")
     try {
         if !ActivateClaude() {
             Notify("Could not switch to Claude. Nothing was sent.")
@@ -124,7 +201,7 @@ FinishTalking(sendMessage) {
         Send DictationShortcut
         KeyWait HoldKey
         Sleep TranscribeDelay
-        if (sendMessage && AutoSend) {
+        if sendMessage {
             ; Switch back if another window was opened during the wait.
             if !ActivateClaude() {
                 Notify("Could not switch to Claude. The text is still in the message box.")
@@ -135,21 +212,9 @@ FinishTalking(sendMessage) {
             Send "{Enter}"
             Sleep 200
         }
-    } catch as err {
-        Notify("Error: " err.Message)
     } finally {
-        Recording := false
         RestorePreviousWindow()
-        Busy := false
     }
-}
-
-; Stops a recording that was never ended. The text stays in the message box.
-StopForgottenRecording() {
-    if !Recording
-        return
-    FinishTalking(false)
-    Notify("Recording stopped after " MaxSeconds " seconds. The text was not sent.")
 }
 
 ActivateClaude() {
@@ -167,6 +232,100 @@ ActivateClaude() {
 RestorePreviousWindow() {
     if (PreviousWindow && WinExist(PreviousWindow))
         try WinActivate PreviousWindow
+}
+
+; ---------- Claude's buttons and text ----------
+
+; Presses the first button next to the message box whose name matches.
+PressButton(names) {
+    button := FindButton(names)
+    if !button
+        return false
+    ; Pattern 10000 is Invoke, the same action as a click.
+    ComCall(16, button.element, "int", 10000, "ptr*", &ptr := 0)
+    if !ptr
+        return false
+    pattern := ComObjQuery(ComValue(13, ptr), "{fb377fbe-8ea6-46d5-9c73-6499642d3059}")
+    ComCall(3, pattern)
+    WriteLog("pressed '" button.name "'")
+    return true
+}
+
+FindButton(names) {
+    for button in ListButtons() {
+        if (button.enabled && RegExMatch(button.name, names))
+            return button
+    }
+    return ""
+}
+
+; Lists only the buttons right next to the message box, not the whole window.
+ListButtons() {
+    global LastBox
+    buttons := []
+    try {
+        if box := FindMessageBox(ClaudeWindow)
+            LastBox := GetBox(box, ClaudeWindow)
+    }
+    if !LastBox
+        return buttons
+    try list := FindElements(ClaudeWindow, 50000, &count)
+    catch
+        return buttons
+    Loop count {
+        try {
+            ComCall(4, list, "int", A_Index - 1, "ptr*", &ptr := 0)
+            element := ComValue(13, ptr)
+            rect := Buffer(16, 0)
+            ComCall(43, element, "ptr", rect)
+            left := NumGet(rect, 0, "int"), top := NumGet(rect, 4, "int")
+            right := NumGet(rect, 8, "int"), bottom := NumGet(rect, 12, "int")
+            if (bottom < LastBox.y - 60 || top > LastBox.y + LastBox.h + 120)
+                continue
+            if (right < LastBox.x - 80 || left > LastBox.x + LastBox.w + 200)
+                continue
+            ComCall(28, element, "int*", &enabled := 0)
+            buttons.Push({ element: element, name: ElementName(element), enabled: enabled })
+        }
+    }
+    return buttons
+}
+
+; Text in the message box, read through the Text pattern (10014).
+MessageText() {
+    try {
+        box := FindMessageBox(ClaudeWindow)
+        if !box
+            return ""
+        ComCall(16, box, "int", 10014, "ptr*", &ptr := 0)
+        if !ptr
+            return ""
+        pattern := ComObjQuery(ComValue(13, ptr), "{32eba289-3583-42c9-9c59-3b6d9a1e9b6a}")
+        ComCall(7, pattern, "ptr*", &ptr := 0)
+        range := ComValue(13, ptr)
+        ComCall(12, range, "int", -1, "ptr*", &text := 0)
+        if !text
+            return ""
+        result := StrGet(text, "UTF-16")
+        DllCall("oleaut32\SysFreeString", "ptr", text)
+        return result
+    }
+    return ""
+}
+
+; Writes button names to debug.log when Debug=1. The dictated text is not logged.
+LogButtons(label) {
+    if !Debug
+        return
+    line := label ":"
+    for button in ListButtons()
+        line .= " [" button.name (button.enabled ? "" : ", disabled") "]"
+    WriteLog(line)
+}
+
+WriteLog(line) {
+    if Debug
+        try FileAppend FormatTime(, "HH:mm:ss") "." Format("{:03}", A_MSec) " " line "`n", A_ScriptDir "\debug.log", "UTF-8"
 }
 
 ; Picks the largest visible Claude window, to skip small helper windows.
@@ -219,10 +378,12 @@ FindMessageBox(id) {
     return ""
 }
 
-SearchMessageBox(id) {
+; Returns all elements of one control type in the window.
+FindElements(id, controlType, &count) {
     global Automation
     if !Automation
         Automation := ComObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
+    count := 0
 
     ; ElementFromHandle
     ComCall(6, Automation, "ptr", id, "ptr*", &ptr := 0)
@@ -230,10 +391,10 @@ SearchMessageBox(id) {
         return ""
     root := ComValue(13, ptr)
 
-    ; CreatePropertyCondition: ControlType (30003) is Edit (50004)
+    ; CreatePropertyCondition: 30003 is the control type property
     value := Buffer(24, 0)
     NumPut("ushort", 3, value, 0)
-    NumPut("int", 50004, value, 8)
+    NumPut("int", controlType, value, 8)
     ComCall(23, Automation, "int", 30003, "ptr", value, "ptr*", &ptr := 0)
     condition := ComValue(13, ptr)
 
@@ -242,7 +403,13 @@ SearchMessageBox(id) {
     if !ptr
         return ""
     list := ComValue(13, ptr)
-    ComCall(3, list, "int*", &count := 0)
+    ComCall(3, list, "int*", &count)
+    return list
+}
+
+SearchMessageBox(id) {
+    ; 50004 is a text field
+    list := FindElements(id, 50004, &count)
 
     ; The message box is the lowest wide text field. A field whose name
     ; mentions Claude, a prompt or a reply wins over others.
