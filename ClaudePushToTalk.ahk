@@ -16,7 +16,7 @@ ReadSetting(name, fallback) {
     return IniRead(SettingsFile, "Settings", name, fallback)
 }
 
-TalkKey := ReadSetting("TalkKey", "F8")
+TalkKey := ReadSetting("TalkKey", "SC029")
 SetupKey := ReadSetting("SetupKey", "^!F8")
 DictationShortcut := ReadSetting("DictationShortcut", "^d")
 TranscribeDelay := Integer(ReadSetting("TranscribeDelay", "1500"))
