@@ -9,6 +9,8 @@
 DllCall("SetThreadDpiAwarenessContext", "ptr", -3, "ptr")
 CoordMode "Mouse", "Screen"
 CoordMode "ToolTip", "Screen"
+; No extra pause after switching windows.
+SetWinDelay -1
 
 SettingsFile := A_ScriptDir "\settings.ini"
 
@@ -279,8 +281,9 @@ GuardFocus() {
         DllCall("LockSetForegroundWindow", "uint", 2)
         return
     }
-    ; A mouse click or Alt means the user wants to switch windows.
-    if (GetKeyState("LButton", "P") || GetKeyState("Alt", "P"))
+    ; Clicks are ignored, because games use them all the time. Alt means the
+    ; user is switching windows with Alt + Tab.
+    if GetKeyState("Alt", "P")
         return
     if (WinExist("A") = ClaudeWindow && WinExist(GuardedWindow)) {
         started := A_TickCount
