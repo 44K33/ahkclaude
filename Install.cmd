@@ -28,7 +28,7 @@ if errorlevel 1 (
 start "" "%AHK%" "%SCRIPT%"
 echo.
 echo Done. The script is running and will start with Windows.
-echo Hold Ctrl + D to talk to the open Claude chat.
+echo Press Ctrl + D to talk to the open Claude chat, and again to send.
 echo.
 pause
 exit /b 0

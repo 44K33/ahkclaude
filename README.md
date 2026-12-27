@@ -1,6 +1,6 @@
 # Claude Push to Talk
 
-A Windows hotkey for talking to the Claude desktop app from a game or any other program. Hold Ctrl + D, speak, and let go. The script sends the message to the open Claude chat and returns to the previous window.
+A Windows hotkey for talking to the Claude desktop app from a game or any other program. Press Ctrl + D, speak, and press Ctrl + D again. The script sends the message to the open Claude chat and returns to the previous window.
 
 This is an unofficial script and is not made by Anthropic.
 
@@ -22,10 +22,10 @@ The script finds the message box by itself. If it cannot, point the mouse at the
 ## Use
 
 1. Leave the chat you want to use open in Claude.
-2. Hold Ctrl + D and speak.
-3. Let go. The message is sent and the previous window comes back.
+2. Press Ctrl + D and speak.
+3. Press Ctrl + D again. The message is sent and the previous window comes back.
 
-A quick tap sends nothing.
+A recording that is never ended stops after two minutes. Its text stays in the message box and is not sent.
 
 To stop the script from starting with Windows, double click `Uninstall.cmd`.
 
@@ -37,7 +37,7 @@ Some anti cheat systems react to AutoHotkey. Before starting such a game, right 
 
 - Press F3 + P once to turn off pausing when the game loses focus.
 - Play in a window or borderless. Fullscreen may minimize the game.
-- The character stands still while the key is held.
+- The character stands still while you talk.
 - While the script runs, other programs do not receive Ctrl + D. If Ctrl is the sprint key, sprinting to the right starts the script, so move sprint to another key.
 
 ## Settings
@@ -46,15 +46,15 @@ Edit `settings.ini`, then right click the green H icon and choose Reload Script.
 
 | Setting | Meaning |
 | --- | --- |
-| TalkKey | Key to hold. `^d` is Ctrl + D, `SC029` is the key left of 1. Use `XButton1` or `XButton2` for side mouse buttons |
+| TalkKey | Key that starts and stops talking. `^d` is Ctrl + D, `SC029` is the key left of 1. Use `XButton1` or `XButton2` for side mouse buttons |
 | SetupKey | Key that saves the message box position |
 | DictationShortcut | Claude's dictation shortcut |
 | TranscribeDelay | Wait before sending, in milliseconds |
 | AutoSend | 1 sends the message, 0 only fills in the text |
-| MaxSeconds | Longest recording, in seconds |
+| MaxSeconds | A recording stops by itself after this many seconds |
 
 ## Troubleshooting
 
-- **The end of the message is missing:** raise TranscribeDelay to 2500.
+- **The message is not sent or its end is missing:** raise TranscribeDelay to 3000.
 - **The text does not land in the message box:** save the position again with Ctrl + Alt + F8.
 - **Nothing happens in a game:** if the game runs as administrator, run the script as administrator too.

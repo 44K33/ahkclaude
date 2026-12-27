@@ -2,7 +2,7 @@
 #SingleInstance Force
 
 ; Claude push to talk
-; Hold the talk key, speak, let go. The message goes to the chat that is open
+; Press the talk key, speak, press it again. The message goes to the chat that is open
 ; in the Claude desktop app, then the previous window gets the focus back.
 
 ; Use real pixels on every monitor, so clicks land correctly with mixed scaling.
@@ -19,14 +19,17 @@ ReadSetting(name, fallback) {
 TalkKey := ReadSetting("TalkKey", "^d")
 SetupKey := ReadSetting("SetupKey", "^!F8")
 DictationShortcut := ReadSetting("DictationShortcut", "^d")
-TranscribeDelay := Integer(ReadSetting("TranscribeDelay", "1500"))
+TranscribeDelay := Integer(ReadSetting("TranscribeDelay", "2000"))
 AutoSend := Integer(ReadSetting("AutoSend", "1"))
-MaxSeconds := Integer(ReadSetting("MaxSeconds", "60"))
+MaxSeconds := Integer(ReadSetting("MaxSeconds", "120"))
 
 ; The key without modifiers such as Ctrl. The script waits until it is released.
 HoldKey := RegExReplace(TalkKey, "^[\^!+#<>*~$]+(?=.)")
 
 Busy := false
+Recording := false
+PreviousWindow := 0
+ClaudeWindow := 0
 Automation := ""
 BoxElement := ""
 BoxWindow := 0
@@ -47,75 +50,116 @@ A_IconTip := "Claude push to talk (" TalkKey ")"
 ; Look for the message box once in advance, so the first use is faster.
 SetTimer WarmUp, -1000
 
+; First press starts dictation, second press stops it and sends the message.
 Talk(*) {
-    global Busy
-    if Busy
-        return
+    if Recording
+        FinishTalking(true)
+    else if !Busy
+        StartTalking()
+}
+
+StartTalking() {
+    global Busy, Recording, PreviousWindow, ClaudeWindow
     Busy := true
     blocker := ""
-    previous := WinExist("A")
+    PreviousWindow := WinExist("A")
     MouseGetPos &oldX, &oldY
 
     try {
-        claude := FindClaude()
-        if !claude {
+        ClaudeWindow := FindClaude()
+        if !ClaudeWindow {
             Notify("Claude is not open.")
             return
         }
 
         ; Search before switching windows, so the game keeps the focus meanwhile.
-        box := FindMessageBox(claude)
+        box := FindMessageBox(ClaudeWindow)
 
-        ; Stop movement keys such as W from being typed into the chat.
-        ; "I" lets the keys sent by this script through.
+        ; Stop movement keys such as W from being typed into the chat while the
+        ; windows switch. "I" lets the keys sent by this script through.
         blocker := InputHook("L0 I")
         blocker.Start()
 
-        WinActivate claude
-        if !WinWaitActive(claude, , 2) {
+        if !ActivateClaude() {
             Notify("Could not switch to Claude.")
             return
         }
-        Sleep 100
         if !box
-            box := FindMessageBox(claude)
-        if !(box && FocusElement(box)) && !ClickSavedPosition(claude) {
+            box := FindMessageBox(ClaudeWindow)
+        if !(box && FocusElement(box)) && !ClickSavedPosition(ClaudeWindow) {
             Notify("Message box not found. Point the mouse at it and press Ctrl + Alt + F8.")
             return
         }
+        MouseMove oldX, oldY, 0
         Sleep 100
 
-        started := A_TickCount
         Send DictationShortcut
-        KeyWait HoldKey, "T" MaxSeconds
-        heldFor := A_TickCount - started
+        ; Holding the key repeats it, so wait until it is released.
+        KeyWait HoldKey
+        Recording := true
+        SetTimer StopForgottenRecording, -MaxSeconds * 1000
+    } catch as err {
+        Notify("Error: " err.Message)
+    } finally {
+        if blocker
+            blocker.Stop()
+        Busy := false
+        if !Recording
+            RestorePreviousWindow()
+    }
+}
 
-        ; Never type into another window if the focus moved in the meantime.
-        if !WinActive(claude) {
-            Notify("Claude lost the focus. Nothing was sent.")
+FinishTalking(sendMessage) {
+    global Busy, Recording
+    if Busy
+        return
+    Busy := true
+    SetTimer StopForgottenRecording, 0
+
+    try {
+        if !ActivateClaude() {
+            Notify("Could not switch to Claude. Nothing was sent.")
             return
         }
         Send DictationShortcut
-
-        ; A quick tap counts as a mistake and sends nothing.
-        if (heldFor < 400)
-            return
-
+        KeyWait HoldKey
         Sleep TranscribeDelay
-        if (AutoSend && WinActive(claude)) {
+        if (sendMessage && AutoSend && WinActive(ClaudeWindow)) {
             Send "{Enter}"
             Sleep 200
         }
     } catch as err {
         Notify("Error: " err.Message)
     } finally {
-        if blocker
-            blocker.Stop()
-        MouseMove oldX, oldY, 0
-        if (previous && WinExist(previous))
-            try WinActivate previous
+        Recording := false
+        RestorePreviousWindow()
         Busy := false
     }
+}
+
+; Stops a recording that was never ended. The text stays in the message box.
+StopForgottenRecording() {
+    if !Recording
+        return
+    FinishTalking(false)
+    Notify("Recording stopped after " MaxSeconds " seconds. The text was not sent.")
+}
+
+ActivateClaude() {
+    if !WinExist(ClaudeWindow)
+        return false
+    if WinActive(ClaudeWindow)
+        return true
+    WinActivate ClaudeWindow
+    if !WinWaitActive(ClaudeWindow, , 2)
+        return false
+    Sleep 100
+    return true
+}
+
+RestorePreviousWindow() {
+    if (PreviousWindow && WinExist(PreviousWindow))
+        try WinActivate PreviousWindow
 }
 
 ; Picks the largest visible Claude window, to skip small helper windows.
@@ -142,7 +186,7 @@ FindClaude() {
 }
 
 WarmUp() {
-    if Busy
+    if (Busy || Recording)
         return
     try {
         if claude := FindClaude()
