@@ -13,9 +13,9 @@ This is an unofficial script and is not made by Anthropic.
 ## Setup
 
 1. Open Claude, click into the message box and press Ctrl + D. Dictation should start. Press Ctrl + D again to stop it. If this does not work, the script will not work either.
-2. Install AutoHotkey v2.
-3. Download this repository and unpack it.
-4. Double click `ClaudePushToTalk.ahk`. A green H icon appears in the taskbar.
+2. Download this repository and unpack it to a folder where it can stay.
+3. Double click `Install.cmd`. It installs AutoHotkey v2 if needed, starts the script and adds it to Windows startup.
+4. Check that a green H icon appears in the taskbar.
 5. Open an existing Claude chat, point the mouse at the message box and press Ctrl + Alt + F8. This saves its position.
 
 ## Use
@@ -25,6 +25,12 @@ This is an unofficial script and is not made by Anthropic.
 3. Let go. The message is sent and the previous window comes back.
 
 A quick tap on F8 sends nothing.
+
+To stop the script from starting with Windows, double click `Uninstall.cmd`.
+
+## Games with anti cheat
+
+Some anti cheat systems react to AutoHotkey. Before starting such a game, right click the green H icon and choose Exit.
 
 ## Minecraft
 
