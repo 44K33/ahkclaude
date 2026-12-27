@@ -37,6 +37,8 @@ BoxElement := ""
 BoxWindow := 0
 LastBox := ""
 InBackground := false
+GuardedWindow := 0
+GuardUntil := 0
 
 ; Names of Claude's buttons, in English and German.
 StartNames := "i)^(dictate|start dictation|diktieren|diktat starten)"
@@ -218,6 +220,8 @@ FinishInForeground(sendMessage) {
 }
 
 ActivateClaude() {
+    SetTimer GuardFocus, 0
+    DllCall("LockSetForegroundWindow", "uint", 2)
     if !WinExist(ClaudeWindow)
         return false
     if WinActive(ClaudeWindow)
@@ -246,9 +250,44 @@ PressButton(names) {
     if !ptr
         return false
     pattern := ComObjQuery(ComValue(13, ptr), "{fb377fbe-8ea6-46d5-9c73-6499642d3059}")
+    StartFocusGuard()
     ComCall(3, pattern)
     WriteLog("pressed '" button.name "'")
     return true
+}
+
+; Claude brings its window to the front when one of its buttons is pressed.
+; Windows can refuse that. If it still happens, the guard switches back at once.
+StartFocusGuard() {
+    global GuardedWindow, GuardUntil
+    active := WinExist("A")
+    if (!active || active = ClaudeWindow)
+        return
+    GuardedWindow := active
+    GuardUntil := A_TickCount + 1500
+    ; SPI_SETFOREGROUNDLOCKTIMEOUT: 200000 ms is the Windows default. AutoHotkey
+    ; may set it to 0, which lets every program take the focus.
+    DllCall("SystemParametersInfoW", "uint", 0x2001, "uint", 0, "ptr", 200000, "uint", 0)
+    locked := DllCall("LockSetForegroundWindow", "uint", 1)
+    WriteLog("focus lock " (locked ? "set" : "refused"))
+    SetTimer GuardFocus, 10
+}
+
+GuardFocus() {
+    if (A_TickCount > GuardUntil) {
+        SetTimer GuardFocus, 0
+        DllCall("LockSetForegroundWindow", "uint", 2)
+        return
+    }
+    ; A mouse click or Alt means the user wants to switch windows.
+    if (GetKeyState("LButton", "P") || GetKeyState("Alt", "P"))
+        return
+    if (WinExist("A") = ClaudeWindow && WinExist(GuardedWindow)) {
+        started := A_TickCount
+        DllCall("LockSetForegroundWindow", "uint", 2)
+        try WinActivate GuardedWindow
+        WriteLog("Claude took the focus, switched back in " (A_TickCount - started) " ms")
+    }
 }
 
 FindButton(names) {
@@ -282,7 +321,7 @@ ListButtons() {
             right := NumGet(rect, 8, "int"), bottom := NumGet(rect, 12, "int")
             if (bottom < LastBox.y - 60 || top > LastBox.y + LastBox.h + 120)
                 continue
-            if (right < LastBox.x - 80 || left > LastBox.x + LastBox.w + 200)
+            if (left < LastBox.x - 60 || left > LastBox.x + LastBox.w + 200)
                 continue
             ComCall(28, element, "int*", &enabled := 0)
             buttons.Push({ element: element, name: ElementName(element), enabled: enabled })
