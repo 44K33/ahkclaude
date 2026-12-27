@@ -34,7 +34,8 @@ BoxWindow := 0
 try {
     ; "*" makes a single key work while Shift or Ctrl is held, such as when sneaking.
     ; "$" stops a combination from reacting to keys that this script sends itself.
-    Hotkey (HoldKey = TalkKey ? "*" : "$") TalkKey, Talk
+    prefix := (HoldKey = TalkKey) ? "*" : "$"
+    Hotkey prefix . TalkKey, Talk
     Hotkey SetupKey, SavePosition
 } catch as err {
     MsgBox "A key in settings.ini is not valid.`n`n" err.Message, "Claude push to talk", "Iconx"
