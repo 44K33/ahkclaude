@@ -23,7 +23,7 @@ The script finds the message box by itself. If it cannot, point the mouse at the
 
 1. Leave the chat you want to use open in Claude.
 2. Press Ctrl + D and speak.
-3. Press Ctrl + D again. The message is sent and the previous window comes back.
+3. Press Ctrl + D again. After about two seconds the message is sent and the previous window comes back by itself.
 
 A recording that is never ended stops after two minutes. Its text stays in the message box and is not sent.
 

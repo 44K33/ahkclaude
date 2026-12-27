@@ -124,7 +124,14 @@ FinishTalking(sendMessage) {
         Send DictationShortcut
         KeyWait HoldKey
         Sleep TranscribeDelay
-        if (sendMessage && AutoSend && WinActive(ClaudeWindow)) {
+        if (sendMessage && AutoSend) {
+            ; Switch back if another window was opened during the wait.
+            if !ActivateClaude() {
+                Notify("Could not switch to Claude. The text is still in the message box.")
+                return
+            }
+            if BoxElement
+                FocusElement(BoxElement)
             Send "{Enter}"
             Sleep 200
         }
